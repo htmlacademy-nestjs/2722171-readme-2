@@ -207,4 +207,3 @@ Authorization: Bearer {{login.response.body.accessToken}}
 ### Start email digests from queued events
 POST {{gateway}}/notifications/digest
 Authorization: Bearer {{login.response.body.accessToken}}
-

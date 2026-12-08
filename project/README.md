@@ -16,4 +16,3 @@ integrated Nx-монорепозитории.
 старту приложений и проверке находится в [specification.md](./specification.md).
 Примеры публичных HTTP-запросов находятся в
 [requests/api-gateway.http](./requests/api-gateway.http).
-
