@@ -1,0 +1,9 @@
+node_modules
+dist
+.nx
+.git
+.env
+**/.env
+coverage
+uploads
+npm-debug.log*

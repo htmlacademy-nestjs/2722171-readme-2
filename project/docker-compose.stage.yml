@@ -1,0 +1,258 @@
+name: readme-stage
+
+x-users-environment: &users-environment
+  PORT: 3001
+  MONGO_URI: mongodb://${USERS_MONGO_ROOT_USERNAME:?Set USERS_MONGO_ROOT_USERNAME}:${USERS_MONGO_ROOT_PASSWORD:?Set USERS_MONGO_ROOT_PASSWORD}@users-mongo:27017/readme-users?authSource=admin
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET}
+  JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET}
+  JWT_ACCESS_EXPIRES_IN_SECONDS: ${JWT_ACCESS_EXPIRES_IN_SECONDS:-900}
+  JWT_REFRESH_EXPIRES_IN_SECONDS: ${JWT_REFRESH_EXPIRES_IN_SECONDS:-604800}
+  RABBITMQ_URI: amqp://${RABBITMQ_USER:?Set RABBITMQ_USER}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672
+  RABBITMQ_QUEUE: ${RABBITMQ_QUEUE:-readme.notifications}
+
+x-blog-environment: &blog-environment
+  PORT: 3002
+  BLOG_DATABASE_URL: postgresql://${POSTGRES_USER:?Set POSTGRES_USER}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@blog-postgres:5432/${POSTGRES_DB:-readme-blog}?schema=public
+  RABBITMQ_URI: amqp://${RABBITMQ_USER:?Set RABBITMQ_USER}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672
+  RABBITMQ_QUEUE: ${RABBITMQ_QUEUE:-readme.notifications}
+
+services:
+  users-mongo:
+    image: mongo:7.0
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${USERS_MONGO_ROOT_USERNAME:?Set USERS_MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${USERS_MONGO_ROOT_PASSWORD:?Set USERS_MONGO_ROOT_PASSWORD}
+    volumes:
+      - users-mongo-data:/data/db
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'mongosh --quiet --username "$$MONGO_INITDB_ROOT_USERNAME" --password "$$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval "db.adminCommand(\"ping\").ok"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  blog-postgres:
+    image: postgres:14-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-readme-blog}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - blog-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  notify-mongo:
+    image: mongo:7.0
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${NOTIFY_MONGO_ROOT_USERNAME:?Set NOTIFY_MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${NOTIFY_MONGO_ROOT_PASSWORD:?Set NOTIFY_MONGO_ROOT_PASSWORD}
+    volumes:
+      - notify-mongo-data:/data/db
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'mongosh --quiet --username "$$MONGO_INITDB_ROOT_USERNAME" --password "$$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval "db.adminCommand(\"ping\").ok"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  blog-migrate:
+    image: readme-blog:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/blog/Dockerfile
+    command:
+      [
+        'node_modules/.bin/prisma',
+        'migrate',
+        'deploy',
+        '--schema',
+        'prisma/schema.prisma',
+      ]
+    environment: *blog-environment
+    depends_on:
+      blog-postgres:
+        condition: service_healthy
+    restart: 'no'
+
+  users:
+    image: readme-users:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/users/Dockerfile
+    restart: unless-stopped
+    environment: *users-environment
+    depends_on:
+      users-mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/api/spec-json').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  blog:
+    image: readme-blog:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/blog/Dockerfile
+    restart: unless-stopped
+    environment: *blog-environment
+    depends_on:
+      blog-migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3002/api/spec-json').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  file-vault:
+    image: readme-file-vault:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/file-vault/Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: 3003
+      FILE_UPLOAD_DIR: /app/uploads
+    volumes:
+      - file-uploads:/app/uploads
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3003/api/spec-json').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  notify:
+    image: readme-notify:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/notify/Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: 3004
+      NOTIFY_MONGO_URI: mongodb://${NOTIFY_MONGO_ROOT_USERNAME:?Set NOTIFY_MONGO_ROOT_USERNAME}:${NOTIFY_MONGO_ROOT_PASSWORD:?Set NOTIFY_MONGO_ROOT_PASSWORD}@notify-mongo:27017/readme-notify?authSource=admin
+      RABBITMQ_URI: amqp://${RABBITMQ_USER:?Set RABBITMQ_USER}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672
+      RABBITMQ_QUEUE: ${RABBITMQ_QUEUE:-readme.notifications}
+      SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:?Set SMTP_FROM}
+    depends_on:
+      notify-mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3004/api/spec-json').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+
+  api-gateway:
+    image: readme-api-gateway:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/api-gateway/Dockerfile
+    restart: unless-stopped
+    ports:
+      - '${GATEWAY_PORT:-3000}:3000'
+    environment:
+      PORT: 3000
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET}
+      USERS_SERVICE_URL: http://users:3001
+      BLOG_SERVICE_URL: http://blog:3002
+      FILES_SERVICE_URL: http://file-vault:3003
+      NOTIFY_SERVICE_URL: http://notify:3004
+    depends_on:
+      users:
+        condition: service_healthy
+      blog:
+        condition: service_healthy
+      file-vault:
+        condition: service_healthy
+      notify:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/api/spec-json').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+volumes:
+  users-mongo-data:
+  blog-postgres-data:
+  notify-mongo-data:
+  rabbitmq-data:
+  file-uploads:

@@ -1,0 +1,279 @@
+name: readme-dev
+
+services:
+  users-mongo:
+    image: mongo:7.0
+    restart: unless-stopped
+    ports:
+      - '27017:27017'
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: readme
+      MONGO_INITDB_ROOT_PASSWORD: change-me
+    volumes:
+      - users-mongo-data:/data/db
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'mongosh --quiet --username "$$MONGO_INITDB_ROOT_USERNAME" --password "$$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval "db.adminCommand(\"ping\").ok"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  blog-postgres:
+    image: postgres:14-alpine
+    restart: unless-stopped
+    ports:
+      - '5432:5432'
+    environment:
+      POSTGRES_DB: readme-blog
+      POSTGRES_USER: readme
+      POSTGRES_PASSWORD: change-me
+    volumes:
+      - blog-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  notify-mongo:
+    image: mongo:7.0
+    restart: unless-stopped
+    ports:
+      - '27018:27017'
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: readme-notify
+      MONGO_INITDB_ROOT_PASSWORD: change-me
+    volumes:
+      - notify-mongo-data:/data/db
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'mongosh --quiet --username "$$MONGO_INITDB_ROOT_USERNAME" --password "$$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval "db.adminCommand(\"ping\").ok"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    restart: unless-stopped
+    ports:
+      - '5672:5672'
+      - '15672:15672'
+    environment:
+      RABBITMQ_DEFAULT_USER: readme
+      RABBITMQ_DEFAULT_PASS: change-me
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    ports:
+      - '1025:1025'
+      - '8025:8025'
+
+  blog-migrate:
+    image: readme-blog:dev
+    build:
+      context: .
+      dockerfile: apps/blog/Dockerfile
+    command:
+      [
+        'node_modules/.bin/prisma',
+        'migrate',
+        'deploy',
+        '--schema',
+        'prisma/schema.prisma',
+      ]
+    environment:
+      BLOG_DATABASE_URL: postgresql://readme:change-me@blog-postgres:5432/readme-blog?schema=public
+    depends_on:
+      blog-postgres:
+        condition: service_healthy
+    restart: 'no'
+
+  users:
+    image: readme-users:dev
+    build:
+      context: .
+      dockerfile: apps/users/Dockerfile
+    restart: unless-stopped
+    ports:
+      - '3001:3001'
+    environment:
+      PORT: 3001
+      MONGO_URI: mongodb://readme:change-me@users-mongo:27017/readme-users?authSource=admin
+      JWT_ACCESS_SECRET: dev-access-secret-change-before-deploying
+      JWT_REFRESH_SECRET: dev-refresh-secret-change-before-deploying
+      JWT_ACCESS_EXPIRES_IN_SECONDS: 900
+      JWT_REFRESH_EXPIRES_IN_SECONDS: 604800
+      RABBITMQ_URI: amqp://readme:change-me@rabbitmq:5672
+      RABBITMQ_QUEUE: readme.notifications
+    depends_on:
+      users-mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/api/spec-json').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  blog:
+    image: readme-blog:dev
+    build:
+      context: .
+      dockerfile: apps/blog/Dockerfile
+    restart: unless-stopped
+    ports:
+      - '3002:3002'
+    environment:
+      PORT: 3002
+      BLOG_DATABASE_URL: postgresql://readme:change-me@blog-postgres:5432/readme-blog?schema=public
+      RABBITMQ_URI: amqp://readme:change-me@rabbitmq:5672
+      RABBITMQ_QUEUE: readme.notifications
+    depends_on:
+      blog-migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3002/api/spec-json').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  file-vault:
+    image: readme-file-vault:dev
+    build:
+      context: .
+      dockerfile: apps/file-vault/Dockerfile
+    restart: unless-stopped
+    ports:
+      - '3003:3003'
+    environment:
+      PORT: 3003
+      FILE_UPLOAD_DIR: /app/uploads
+    volumes:
+      - file-uploads:/app/uploads
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3003/api/spec-json').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  notify:
+    image: readme-notify:dev
+    build:
+      context: .
+      dockerfile: apps/notify/Dockerfile
+    restart: unless-stopped
+    ports:
+      - '3004:3004'
+    environment:
+      PORT: 3004
+      NOTIFY_MONGO_URI: mongodb://readme-notify:change-me@notify-mongo:27017/readme-notify?authSource=admin
+      RABBITMQ_URI: amqp://readme:change-me@rabbitmq:5672
+      RABBITMQ_QUEUE: readme.notifications
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_FROM: notifications@example.com
+    depends_on:
+      notify-mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3004/api/spec-json').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+
+  api-gateway:
+    image: readme-api-gateway:dev
+    build:
+      context: .
+      dockerfile: apps/api-gateway/Dockerfile
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    environment:
+      PORT: 3000
+      JWT_ACCESS_SECRET: dev-access-secret-change-before-deploying
+      USERS_SERVICE_URL: http://users:3001
+      BLOG_SERVICE_URL: http://blog:3002
+      FILES_SERVICE_URL: http://file-vault:3003
+      NOTIFY_SERVICE_URL: http://notify:3004
+    depends_on:
+      users:
+        condition: service_healthy
+      blog:
+        condition: service_healthy
+      file-vault:
+        condition: service_healthy
+      notify:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/api/spec-json').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+volumes:
+  users-mongo-data:
+  blog-postgres-data:
+  notify-mongo-data:
+  rabbitmq-data:
+  file-uploads:
