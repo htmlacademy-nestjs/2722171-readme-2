@@ -1,0 +1,56 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("BLOG_DATABASE_URL")
+}
+
+enum PostStatus {
+  published
+  draft
+}
+
+model Post {
+  id               String     @id @default(uuid())
+  authorId         String
+  originalAuthorId String?
+  originalPostId   String?
+  isRepost         Boolean    @default(false)
+  content          Json
+  searchTitle      String?
+  tags             String[]
+  status           PostStatus @default(published)
+  createdAt        DateTime   @default(now())
+  publishedAt      DateTime   @default(now())
+  likeCount        Int        @default(0)
+  commentCount     Int        @default(0)
+  comments         Comment[]
+  likes            Like[]
+
+  @@index([authorId])
+  @@index([status, publishedAt])
+  @@index([originalPostId])
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  postId    String
+  authorId  String
+  text      String
+  createdAt DateTime @default(now())
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId, createdAt])
+}
+
+model Like {
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+  @@index([postId])
+}
