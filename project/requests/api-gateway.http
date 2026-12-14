@@ -1,0 +1,210 @@
+@gateway = http://localhost:3000/api
+@email = student@example.com
+@password = secret12
+@newPassword = newpass12
+@userId = 00000000-0000-4000-8000-000000000001
+@postId = 00000000-0000-4000-8000-000000000002
+@commentId = 00000000-0000-4000-8000-000000000003
+@fileId = 00000000-0000-4000-8000-000000000004
+
+### Register
+POST {{gateway}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "name": "Student User",
+  "password": "{{password}}"
+}
+
+### Login
+# @name login
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### Check access token
+GET {{gateway}}/auth/check
+Authorization: Bearer {{login.response.body.accessToken}}
+
+### Refresh tokens
+POST {{gateway}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{login.response.body.refreshToken}}"
+}
+
+### User details with post and subscriber counts
+GET {{gateway}}/users/{{userId}}
+
+### Subscribe to a user
+POST {{gateway}}/users/{{userId}}/subscribe
+Authorization: Bearer {{login.response.body.accessToken}}
+
+### Unsubscribe from a user
+DELETE {{gateway}}/users/{{userId}}/subscribe
+Authorization: Bearer {{login.response.body.accessToken}}
+
+### Current subscriptions
+GET {{gateway}}/users/me/subscriptions
+Authorization: Bearer {{login.response.body.accessToken}}
+
+### Change password
+PATCH {{gateway}}/users/me/password
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "{{password}}",
+  "newPassword": "{{newPassword}}"
+}
+
+### Published posts: pagination, sorting, filtering, search and tags
+GET {{gateway}}/posts?page=1&limit=20&sortBy=publishedAt&type=video&search=nestjs&tag=nestjs
+
+### Create a video post
+# @name createPost
+POST {{gateway}}/posts
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "type": "video",
+  "title": "NestJS microservices in practice",
+  "videoUrl": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  "tags": ["nestjs", "nodejs"],
+  "status": "published"
+}
+
+### Create a text post
+POST {{gateway}}/posts
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "type": "text",
+  "title": "Service boundaries",
+  "announcement": "A concise announcement explaining why service boundaries matter.",
+  "text": "A sufficiently detailed publication body for the Readme service that explains ownership, contracts, and asynchronous communication between independent applications.",
+  "tags": ["architecture"]
+}
+
+### Create a quote post
+POST {{gateway}}/posts
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "type": "quote",
+  "quote": "Programs must be written for people to read and only incidentally for machines to execute.",
+  "quoteAuthor": "Harold Abelson",
+  "tags": ["quote"]
+}
+
+### Create a photo post
+POST {{gateway}}/posts
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "type": "photo",
+  "photoUrl": "http://localhost:3003/uploads/example.png",
+  "tags": ["photo"]
+}
+
+### Create a link post
+POST {{gateway}}/posts
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "type": "link",
+  "url": "https://docs.nestjs.com/microservices/basics",
+  "description": "Official NestJS microservices documentation.",
+  "tags": ["nestjs"]
+}
+
+### Current user drafts
+GET {{gateway}}/posts/drafts/me?page=1
+Authorization: Bearer {{login.response.body.accessToken}}
+
+### Post details with author
+GET {{gateway}}/posts/{{postId}}
+
+### Update own post
+PATCH {{gateway}}/posts/{{postId}}
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Updated publication title"
+}
+
+### Repost
+POST {{gateway}}/posts/{{postId}}/repost
+Authorization: Bearer {{login.response.body.accessToken}}
+
+### Delete own post
+DELETE {{gateway}}/posts/{{postId}}
+Authorization: Bearer {{login.response.body.accessToken}}
+
+### Paginated comments
+GET {{gateway}}/posts/{{postId}}/comments?page=1&limit=50
+
+### Add a comment
+POST {{gateway}}/posts/{{postId}}/comments
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "text": "A useful comment with enough characters."
+}
+
+### Delete own comment
+DELETE {{gateway}}/posts/{{postId}}/comments/{{commentId}}
+Authorization: Bearer {{login.response.body.accessToken}}
+
+### Toggle a like
+POST {{gateway}}/posts/{{postId}}/likes/toggle
+Authorization: Bearer {{login.response.body.accessToken}}
+
+### Upload a PNG or JPEG image (VS Code REST Client syntax)
+POST {{gateway}}/files/upload
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: multipart/form-data; boundary=ReadmeBoundary
+
+--ReadmeBoundary
+Content-Disposition: form-data; name="file"; filename="specification.png"
+Content-Type: image/png
+
+< ../specification.png
+--ReadmeBoundary--
+
+### File metadata
+GET {{gateway}}/files/{{fileId}}
+
+### Upload an avatar with the stricter 500 KB limit
+POST {{gateway}}/files/upload/avatar
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: multipart/form-data; boundary=AvatarBoundary
+
+--AvatarBoundary
+Content-Disposition: form-data; name="file"; filename="specification.png"
+Content-Type: image/png
+
+< ../specification.png
+--AvatarBoundary--
+
+### Delete a file
+DELETE {{gateway}}/files/{{fileId}}
+Authorization: Bearer {{login.response.body.accessToken}}
+
+### Start email digests from queued events
+POST {{gateway}}/notifications/digest
+Authorization: Bearer {{login.response.body.accessToken}}
+
