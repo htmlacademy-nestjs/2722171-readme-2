@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900" role="img" aria-labelledby="title desc">
+  <title id="title">Readme — микросервисная архитектура</title>
+  <desc id="desc">Клиент обращается к API Gateway, который синхронно взаимодействует с сервисами пользователей, публикаций, файлов и уведомлений. События передаются через RabbitMQ. Каждый предметный сервис владеет своим хранилищем.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#344054"/></marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#56517e"/></marker>
+    <style>
+      text { font-family: "Segoe UI", Arial, sans-serif; fill: #101828; }
+      .title { font-size: 30px; font-weight: 700; }
+      .subtitle { font-size: 15px; fill: #475467; }
+      .node-title { font-size: 18px; font-weight: 700; }
+      .node-text { font-size: 14px; fill: #344054; }
+      .edge-label { font-size: 13px; font-weight: 600; fill: #344054; paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+      .sync { fill: none; stroke: #344054; stroke-width: 2.5; marker-end: url(#arrow); }
+      .async { fill: none; stroke: #56517e; stroke-width: 2.5; stroke-dasharray: 9 7; marker-end: url(#arrow-purple); }
+      .box { stroke-width: 2; rx: 16; }
+    </style>
+  </defs>
+  <rect width="1400" height="900" fill="#ffffff"/>
+  <text x="700" y="45" text-anchor="middle" class="title">Readme — микросервисная архитектура</text>
+  <text x="700" y="70" text-anchor="middle" class="subtitle">REST для синхронных запросов · RabbitMQ для доменных событий · база данных принадлежит одному сервису</text>
+
+  <rect class="box" x="540" y="95" width="320" height="76" fill="#eaf2ff" stroke="#6c8ebf"/>
+  <text x="700" y="126" text-anchor="middle" class="node-title">Клиент</text>
+  <text x="700" y="151" text-anchor="middle" class="node-text">Web / mobile / API consumer</text>
+
+  <rect class="box" x="475" y="225" width="450" height="104" fill="#e9f6e8" stroke="#82b366"/>
+  <text x="700" y="260" text-anchor="middle" class="node-title">API Gateway (NestJS)</text>
+  <text x="700" y="286" text-anchor="middle" class="node-text">единая точка входа · JWT · агрегация ответов</text>
+  <text x="700" y="309" text-anchor="middle" class="node-text">OpenAPI · маршрутизация к микросервисам</text>
+
+  <rect class="box" x="35" y="420" width="285" height="118" fill="#fff7d6" stroke="#d6b656"/>
+  <text x="178" y="455" text-anchor="middle" class="node-title">Users service</text>
+  <text x="178" y="482" text-anchor="middle" class="node-text">регистрация · профили · пароль</text>
+  <text x="178" y="506" text-anchor="middle" class="node-text">JWT · подписки на пользователей</text>
+
+  <rect class="box" x="355" y="420" width="285" height="118" fill="#fff0dd" stroke="#d79b00"/>
+  <text x="498" y="455" text-anchor="middle" class="node-title">Blog service</text>
+  <text x="498" y="482" text-anchor="middle" class="node-text">посты · комментарии · лайки</text>
+  <text x="498" y="506" text-anchor="middle" class="node-text">репосты · поиск · лента</text>
+
+  <rect class="box" x="675" y="420" width="285" height="118" fill="#f1eafb" stroke="#9673a6"/>
+  <text x="818" y="455" text-anchor="middle" class="node-title">File Vault service</text>
+  <text x="818" y="482" text-anchor="middle" class="node-text">аватары · фотографии постов</text>
+  <text x="818" y="506" text-anchor="middle" class="node-text">тип, размер и безопасное имя файла</text>
+
+  <rect class="box" x="995" y="420" width="370" height="118" fill="#fdebea" stroke="#b85450"/>
+  <text x="1180" y="455" text-anchor="middle" class="node-title">Notify service</text>
+  <text x="1180" y="482" text-anchor="middle" class="node-text">подписчики · email-дайджесты</text>
+  <text x="1180" y="506" text-anchor="middle" class="node-text">обработка событий · SMTP</text>
+
+  <rect x="650" y="600" width="340" height="84" rx="8" fill="#ecebf6" stroke="#56517e" stroke-width="2.5"/>
+  <text x="820" y="634" text-anchor="middle" class="node-title">RabbitMQ</text>
+  <text x="820" y="660" text-anchor="middle" class="node-text">user.registered · post.published</text>
+
+  <path class="sync" d="M700 171 V225"/>
+  <text x="715" y="204" class="edge-label">HTTPS / REST</text>
+  <path class="sync" d="M560 329 V365 H178 V420"/>
+  <text x="300" y="357" class="edge-label">HTTP</text>
+  <path class="sync" d="M650 329 V375 H498 V420"/>
+  <text x="552" y="367" class="edge-label">HTTP</text>
+  <path class="sync" d="M750 329 V375 H818 V420"/>
+  <text x="775" y="367" class="edge-label">HTTP</text>
+  <path class="sync" d="M840 329 V365 H1180 V420"/>
+  <text x="1000" y="357" class="edge-label">HTTP</text>
+
+  <path class="async" d="M245 538 V575 H700 V600"/>
+  <text x="340" y="568" class="edge-label">user.registered</text>
+  <path class="async" d="M560 538 V570 H760 V600"/>
+  <text x="570" y="563" class="edge-label">post.published</text>
+  <path class="async" d="M990 642 H1180 V538"/>
+  <text x="1045" y="630" class="edge-label">AMQP events</text>
+
+  <g>
+    <ellipse cx="178" cy="742" rx="102" ry="18" fill="#e9f6e8" stroke="#82b366" stroke-width="2"/>
+    <rect x="76" y="742" width="204" height="70" fill="#e9f6e8" stroke="#82b366" stroke-width="2"/>
+    <ellipse cx="178" cy="812" rx="102" ry="18" fill="#e9f6e8" stroke="#82b366" stroke-width="2"/>
+    <text x="178" y="771" text-anchor="middle" class="node-title">MongoDB</text>
+    <text x="178" y="795" text-anchor="middle" class="node-text">users · subscriptions</text>
+  </g>
+  <g>
+    <ellipse cx="498" cy="742" rx="102" ry="18" fill="#eaf2ff" stroke="#6c8ebf" stroke-width="2"/>
+    <rect x="396" y="742" width="204" height="70" fill="#eaf2ff" stroke="#6c8ebf" stroke-width="2"/>
+    <ellipse cx="498" cy="812" rx="102" ry="18" fill="#eaf2ff" stroke="#6c8ebf" stroke-width="2"/>
+    <text x="498" y="771" text-anchor="middle" class="node-title">PostgreSQL</text>
+    <text x="498" y="795" text-anchor="middle" class="node-text">posts · comments · likes</text>
+  </g>
+  <rect x="710" y="732" width="216" height="90" rx="10" fill="#f1eafb" stroke="#9673a6" stroke-width="2"/>
+  <path d="M710 752 H780 L798 732 H926" fill="none" stroke="#9673a6" stroke-width="2"/>
+  <text x="818" y="773" text-anchor="middle" class="node-title">File storage</text>
+  <text x="818" y="799" text-anchor="middle" class="node-text">avatars · post images</text>
+  <g>
+    <ellipse cx="1110" cy="742" rx="92" ry="18" fill="#fdebea" stroke="#b85450" stroke-width="2"/>
+    <rect x="1018" y="742" width="184" height="70" fill="#fdebea" stroke="#b85450" stroke-width="2"/>
+    <ellipse cx="1110" cy="812" rx="92" ry="18" fill="#fdebea" stroke="#b85450" stroke-width="2"/>
+    <text x="1110" y="771" text-anchor="middle" class="node-title">MongoDB</text>
+    <text x="1110" y="795" text-anchor="middle" class="node-text">delivery state</text>
+  </g>
+  <rect class="box" x="1230" y="745" width="145" height="72" fill="#f2f4f7" stroke="#667085"/>
+  <text x="1303" y="774" text-anchor="middle" class="node-title">SMTP</text>
+  <text x="1303" y="797" text-anchor="middle" class="node-text">mail server</text>
+
+  <path class="sync" d="M178 538 V724"/>
+  <text x="188" y="690" class="edge-label">repository</text>
+  <path class="sync" d="M498 538 V724"/>
+  <text x="508" y="690" class="edge-label">Prisma</text>
+  <path class="sync" d="M818 538 V732"/>
+  <text x="828" y="712" class="edge-label">read / write</text>
+  <path class="sync" d="M1145 538 V724"/>
+  <text x="1155" y="690" class="edge-label">repository</text>
+  <path class="sync" d="M1215 538 V570 H1303 V745"/>
+  <text x="1260" y="565" class="edge-label">SMTP</text>
+
+  <line x1="45" y1="865" x2="115" y2="865" class="sync"/>
+  <text x="130" y="870" class="node-text">синхронный запрос</text>
+  <line x1="310" y1="865" x2="380" y2="865" class="async"/>
+  <text x="395" y="870" class="node-text">асинхронное событие</text>
+</svg>
